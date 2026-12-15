@@ -20,8 +20,17 @@ A página **Identidade visual** do [arquivo PIKO](PIKO.figcraft) tem duas pranch
 - **Tipografia.** Inter para leitura e navegação. Courier New para horários, códigos e dados técnicos.
 - **Layout.** Unidade de espaçamento de 4. Os exemplos usam margens de 20, botões e campos de uma linha com altura de 48 e cartões com raio de 16.
 - **Formulários.** Mantenha o rótulo visível enquanto o usuário digita. Marque o foco com um contorno de 2 e associe erros a uma mensagem junto ao campo.
-- **Personagem no app.** Dentro da silhueta orgânica, recorte o rosto com formas geométricas. Desenhe os olhos como duas pílulas idênticas e alinhadas, à mesma distância do eixo do rosto. Varie a altura dos dois olhos em conjunto e centralize a boca e os pontos de processamento.
-- **Personagem no OLED.** Renderize a expressão na grade de 16 × 16 pixels, em branco `#FFFFFF` sobre preto `#000000`, com a mesma aparência nos dois temas do app. Espelhe os olhos na grade e centralize a boca. Amplie em múltiplos inteiros e deixe espaço para o texto da tarefa.
+- **Personagem no app.** Recorte expressões geométricas na silhueta orgânica do Piko. Alinhe os olhos em torno do eixo do rosto e mantenha a boca e os indicadores de atividade centralizados.
+- **Personagem no OLED.** Use a expressão vetorial em branco `#FFFFFF` sobre preto `#000000`, com a mesma aparência nos dois temas do app. Para o firmware, desenhe as formas na resolução do visor, preservando as proporções, a espessura dos traços e o espaço para o texto da tarefa.
+
+| Expressão | Geometria |
+| --- | --- |
+| Feliz | Olhos em arco e sorriso |
+| Dormindo | Pálpebras fechadas, boca oval e um pequeno Z |
+| Ouvindo | Olhos ovais e barras de áudio |
+| Pensando | Olhos retangulares arredondados e três pontos |
+| Preocupado | Sobrancelhas inclinadas, olhos arredondados e boca em arco |
+| Animado | Olhos em estrela e sorriso aberto |
 
 Consulte a [visão do projeto](../docs/visao.md) para os fluxos de interação.
 
