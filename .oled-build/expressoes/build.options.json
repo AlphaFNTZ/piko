@@ -1,0 +1,10 @@
+{
+  "additionalFiles": "..\\..",
+  "builtInLibrariesFolders": "C:\\Users\\Juliano Cesar\\AppData\\Local\\Arduino15\\libraries",
+  "compiler.optimization_flags": "-Os",
+  "customBuildProperties": "tools.configure_link_libs.cmd.windows=C:\\Projetos\\piko\\piko_expr_link.cmd,tools.configure_link_libs.cmd=C:\\Projetos\\piko\\piko_expr_link.cmd",
+  "fqbn": "esp32:esp32:esp32",
+  "hardwareFolders": "C:\\Users\\Juliano Cesar\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\4.0.0,C:\\Users\\Juliano Cesar\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\4.0.0",
+  "otherLibrariesFolders": "c:\\Users\\Juliano Cesar\\Documents\\Arduino\\libraries",
+  "sketchLocation": "C:\\Projetos\\piko\\firmware\\expressoes_Piko"
+}

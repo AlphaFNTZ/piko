@@ -1,0 +1,10 @@
+{
+  "additionalFiles": "",
+  "builtInLibrariesFolders": "C:\\Users\\Juliano Cesar\\AppData\\Local\\Arduino15\\libraries",
+  "compiler.optimization_flags": "-Os",
+  "customBuildProperties": "tools.configure_link_libs.cmd.windows=C:\\Projetos\\piko\\oled_link_temp.cmd,tools.configure_link_libs.cmd=C:\\Projetos\\piko\\oled_link_temp.cmd",
+  "fqbn": "esp32:esp32:esp32",
+  "hardwareFolders": "C:\\Users\\Juliano Cesar\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\4.0.0,C:\\Users\\Juliano Cesar\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\4.0.0",
+  "otherLibrariesFolders": "c:\\Users\\Juliano Cesar\\Documents\\Arduino\\libraries",
+  "sketchLocation": "C:\\Projetos\\piko\\firmware\\teste_OLED"
+}
