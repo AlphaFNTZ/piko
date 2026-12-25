@@ -1,3 +1,4 @@
+#include <esp_timer.h>
 #include <BLEDevice.h>
 #include <BLE2902.h>
 #include <Wire.h>
@@ -248,6 +249,8 @@ void setup() {
         oled.begin(SSD1306_SWITCHCAPVCC, endereco, false, false)) {
       Serial.printf("OLED em 0x%02X\n", endereco);
       iniciarBluetooth();
+      piko.atividade = millis();
+      programarPedido();
       return;
     }
   }
@@ -274,6 +277,7 @@ void loop() {
     Serial.println(conectado ? "BLE conectado" : "BLE desconectado, retomando anuncio");
   }
   if (conectadoAntes && !conectado) {
+    interromperGesto();
     piko.alerta = true;
     piko.desconectou = agora;
     if (tela == ESPERA) tela = ROSTO;
@@ -281,8 +285,19 @@ void loop() {
     BLEDevice::startAdvertising();
   }
   conectadoAntes = conectado;
+  // Aguarde a assinatura da agenda para ignorar conexões BLE incompletas.
+  static Reencontro reencontro;
+  static bool festaPendente = false;
+  bool pronto = conectado && assinatura->getNotifications();
+  if (!pronto) festaPendente = false;
+  if (reencontro.atualizar(pronto, esp_timer_get_time())) festaPendente = true;
+  if (festaPendente && tela == ROSTO && !piko.tocando && !piko.abrindo) {
+    comemorarVolta(agora);
+    festaPendente = false;
+  }
   medirTemperatura(agora);
   static bool tocado = false;
+  if (tela == ROSTO && digitalRead(PINO_BOTAO) == HIGH) verificarPedido(agora);
   static uint32_t ultimaAmostra = agora - 20;
   static uint32_t ultimoLog = 0;
   if (agora - ultimaAmostra >= 20) {
@@ -294,6 +309,7 @@ void loop() {
     if (novoToque && tela == ROSTO) {
       fazerCarinho(agora);
     }
+    acompanharToque(agora, tocado);
     if (agora - ultimoLog >= 200) {
       ultimoLog = agora;
       Serial.printf("Toque=%d ativar<%d soltar>=%d\n", valor, limiarToque, limiarSoltar);
@@ -317,8 +333,8 @@ void loop() {
       piko.manual = true;
       piko.atividade = agora;
       piko.alerta = false;
-      piko.recebeuCarinho = false;
-      piko.animado = false;
+      interromperGesto();
+      programarPedido();
       tela = ROSTO;
       piko.indice = (piko.indice + 1) % (sizeof(sequencia) / sizeof(sequencia[0]));
       inicio = agora;
@@ -327,7 +343,7 @@ void loop() {
   }
   if (estadoEstavel == LOW && !longo && agora - pressionadoEm >= 1000) {
     longo = true;
-    piko.animado = false;
+    interromperGesto();
     inicio = agora;
     if (conectado && assinatura->getNotifications()) {
       xQueueReset(respostas);
@@ -365,12 +381,26 @@ void loop() {
       desenhar(sequencia[3], ((agora - inicio) % 1000) / 1000.f, 0);
     } else if (piko.alerta) {
       desenhar(sequencia[4], fase, 0);
+    } else if (piko.festejando && agora - piko.inicioFesta < FESTA_MS) {
+      uint32_t tempo = agora - piko.inicioFesta;
+      if (tempo < 650) {
+        desenhar(sequencia[0], tempo / 1600.f, 0);
+      } else {
+        float salto = 8 * sinf(PI * ((tempo - 650) % 780) / 780.f);
+        desenhar(sequencia[5], (tempo - 650) / float(FESTA_MS - 650), salto);
+      }
+    } else if (piko.aconchego || piko.abrindo) {
+      aconchegar(agora);
+    } else if (piko.pedindo) {
+      pedirCarinho(agora - piko.ultimoPedido);
     } else if (piko.recebeuCarinho && afeto < CARINHO_MS) {
       if (piko.acordando && afeto < 800) {
         oled.clearDisplay();
         repousar(0, false, afeto / 800.f);
+      } else if (piko.animado && piko.recompensar && afeto < 400) {
+        desenhar(sequencia[0], afeto / 1600.f, 0);
       } else if (piko.animado) {
-        float salto = 8 * sinf(PI * min(1.f, afeto / 500.f));
+        float salto = 8 * sinf(PI * min(1.f, (afeto - 400) / 500.f));
         desenhar(sequencia[5], afeto / float(CARINHO_MS), salto);
       } else {
         desenhar(sequencia[0], (afeto - (piko.acordando ? 800 : 0)) / 1600.f, 0);
