@@ -1,5 +1,6 @@
 #pragma once
 
+
 constexpr int PINO_NTC = 34;
 constexpr float BETA_NTC = 3950.f;  // Estimativa até identificar o sensor.
 constexpr bool SOM_ATIVO = false;  // Requer circuito de acionamento externo.

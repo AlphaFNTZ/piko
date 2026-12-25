@@ -1,4 +1,5 @@
 #include <esp_timer.h>
+
 #include <BLEDevice.h>
 #include <BLE2902.h>
 #include <Wire.h>
@@ -260,6 +261,105 @@ void setup() {
   }
 }
 
+constexpr uint32_t SORRISO_MS = 520;
+
+float suavizar(float t) {
+  t = constrain(t, 0.f, 1.f);
+  return t * t * (3 - 2 * t);
+}
+
+// Use os contornos originais de Feliz. Os olhos mudam de desenho
+// durante a piscada, quando as duas pálpebras são linhas finas.
+Movimento abrirSorriso(size_t i, float t) {
+  Movimento m;
+  if (i < 16) {
+    float abrir = suavizar((t - 0.30f) / 0.55f);
+    m.centroX = i < 8 ? 40 : 88;
+    m.centroY = 16;
+    m.escalaX = 0.66f + 0.34f * abrir;
+    m.escalaY = 0.19f + 0.81f * abrir;
+    m.y = 5 * (1 - abrir);
+  } else {
+    float sorriso = suavizar((t - 0.38f) / 0.62f);
+    m.centroY = 45;
+    m.escalaX = 0.44f + 0.56f * sorriso;
+    m.escalaY = 0.22f + 0.78f * sorriso;
+    m.y = -1 * (1 - sorriso);
+  }
+  return m;
+}
+
+void transicaoSorriso(uint32_t tempo, bool entrando) {
+  static const Expressao felizSuave = {"Feliz", feliz, sizeof(feliz) / sizeof(Curva), abrirSorriso};
+  float t = tempo / float(SORRISO_MS);
+  if (!entrando) t = 1.f - t;
+  desenhar(felizSuave, t, 0);
+  if (t < 0.30f) {
+    oled.fillRect(0, 0, 128, 36, SSD1306_BLACK);
+    float fechar = suavizar(t / 0.30f);
+    int altura = lroundf((piko.clima == CALOR ? 7 : 21) * (1 - fechar) + 2 * fechar);
+    int y = 24 - lroundf(3 * fechar);
+    for (int x : {40, 88}) {
+      oled.fillRoundRect(x - 8, y - altura / 2, 16, altura, min(7, altura / 2), SSD1306_WHITE);
+    }
+  }
+  // Feche a boca de calor antes de erguer os cantos do sorriso.
+  if (t < 0.38f) {
+    oled.fillRect(43, 36, 42, 20, SSD1306_BLACK);
+    if (piko.clima == CALOR && t < 0.26f) {
+      int raio = lroundf(4 * (1 - suavizar(t / 0.26f)));
+      oled.drawCircle(64, 43, raio, SSD1306_WHITE);
+    } else {
+      float curva = piko.clima == CALOR ? suavizar((t - 0.26f) / 0.12f) : 1.f;
+      int largura = lroundf(8 * curva);
+      for (int x = -largura; x <= largura; x++)
+        oled.drawPixel(64 + x, 45 - x*x/16, SSD1306_WHITE);
+    }
+  }
+}
+
+// Oculte a troca dos desenhos no instante em que as pálpebras se encontram.
+// Guarde somente o rosto, antes de acrescentar o indicador de temperatura.
+void piscarEntreRostos(int pose, uint32_t agora, bool direto) {
+  static uint8_t anterior[128 * 64 / 8];
+  // Os IDs de 0 a 5 seguem sequencia; valores negativos indicam texto.
+  static int ultimaPose = -1;
+  static uint32_t inicio = 0;
+  static uint32_t fechar = 0;
+  static uint32_t abrir = 0;
+  uint8_t *pixels = oled.getBuffer();
+  if (pose != ultimaPose || direto) {
+    inicio = agora;
+    direto = direto || ultimaPose < 0 || (ultimaPose == 1 && pose == 7);
+    fechar = direto ? 0 : (ultimaPose == 1 ? 200 : 120);
+    abrir = direto ? 0 : (pose == 1 ? 480 : (pose == 4 || pose == 5 ? 160 : 240));
+    ultimaPose = pose;
+  }
+  uint32_t tempo = agora - inicio;
+  if (tempo < fechar + abrir) {
+    bool saindo = tempo < fechar;
+    if (saindo) memcpy(pixels, anterior, sizeof(anterior));
+    float t = saindo ? 1 - tempo / float(fechar) : (tempo - fechar) / float(abrir);
+    float abertura = suavizar(t);
+    // As pálpebras cobrem o desenho sem esticar os contornos.
+    // A boca se recolhe em direção ao centro.
+    int margem = lroundf(21 * (1 - abertura));
+    oled.fillRect(0, 0, 128, margem, SSD1306_BLACK);
+    int inferior = lroundf(15 * (1 - abertura));
+    oled.fillRect(0, 39 - inferior, 128, inferior, SSD1306_BLACK);
+    if (abertura < 0.5f) {
+      int raio = lroundf(8 * (1 - 2 * abertura));
+      for (int x : {40, 88})
+        oled.drawFastHLine(x - raio, 22, 2 * raio + 1, SSD1306_WHITE);
+    }
+    int borda = lroundf(64 * suavizar((1 - t) / 0.95f));
+    oled.fillRect(0, 39, borda, 25, SSD1306_BLACK);
+    oled.fillRect(128 - borda, 39, borda, 25, SSD1306_BLACK);
+    if (borda >= 60) oled.drawFastHLine(60, 45, 9, SSD1306_WHITE);
+  }
+  if (tempo >= fechar) memcpy(anterior, pixels, sizeof(anterior));
+}
+
 void loop() {
 
   static int leituraAnterior = HIGH;
@@ -372,14 +472,25 @@ void loop() {
     tela = ROSTO;
     inicio = agora;
   }
+  static bool anteriorTexto = true;
+  if (tela == EVENTO || tela == AVISO) anteriorTexto = true;
   if ((tela == ROSTO || tela == ESPERA) && agora - quadro >= 40) {
     quadro = agora;
     float fase = ((agora - inicio) % CICLO_MS) / float(CICLO_MS);
     uint32_t inativo = agora - piko.atividade;
     uint32_t afeto = agora - piko.ultimoCarinho;
+    enum Postura { OUTRA, REPOUSO, SORRISO };
+    static Postura anterior = OUTRA;
+    Postura atual = OUTRA;
+    static uint32_t transicao = 0;
+    static bool misturando = false;
+    enum { NEUTRO = 6, DESPERTAR, CARINHO, PEDIDO, QUENTE };
+    int pose = 0;
     if (tela == ESPERA) {
+      pose = 3;
       desenhar(sequencia[3], ((agora - inicio) % 1000) / 1000.f, 0);
     } else if (piko.alerta) {
+      pose = 4;
       desenhar(sequencia[4], fase, 0);
     } else if (piko.festejando && agora - piko.inicioFesta < FESTA_MS) {
       uint32_t tempo = agora - piko.inicioFesta;
@@ -387,36 +498,68 @@ void loop() {
         desenhar(sequencia[0], tempo / 1600.f, 0);
       } else {
         float salto = 8 * sinf(PI * ((tempo - 650) % 780) / 780.f);
+        pose = 5;
         desenhar(sequencia[5], (tempo - 650) / float(FESTA_MS - 650), salto);
       }
     } else if (piko.aconchego || piko.abrindo) {
+      pose = CARINHO;
       aconchegar(agora);
     } else if (piko.pedindo) {
+      pose = PEDIDO;
       pedirCarinho(agora - piko.ultimoPedido);
     } else if (piko.recebeuCarinho && afeto < CARINHO_MS) {
       if (piko.acordando && afeto < 800) {
         oled.clearDisplay();
+        pose = DESPERTAR;
         repousar(0, false, afeto / 800.f);
       } else if (piko.animado && piko.recompensar && afeto < 400) {
         desenhar(sequencia[0], afeto / 1600.f, 0);
       } else if (piko.animado) {
         float salto = 8 * sinf(PI * min(1.f, (afeto - 400) / 500.f));
+        pose = 5;
         desenhar(sequencia[5], afeto / float(CARINHO_MS), salto);
       } else {
-        desenhar(sequencia[0], (afeto - (piko.acordando ? 800 : 0)) / 1600.f, 0);
+        atual = SORRISO;
+        if (anterior == REPOUSO && afeto < 150) {
+          transicao = agora;
+          misturando = true;
+        }
+        if (misturando && agora - transicao < SORRISO_MS) {
+          transicaoSorriso(agora - transicao, true);
+        } else {
+          float t = misturando ? (agora - transicao - SORRISO_MS) / 1400.f :
+              (afeto - (piko.acordando ? 800 : 0)) / 1600.f;
+          desenhar(sequencia[0], t, 0);
+        }
       }
     } else if (piko.manual && inativo < 10000) {
+      pose = piko.indice;
       desenhar(sequencia[piko.indice], fase, 0);
     } else if (inativo >= SONO_MS) {
+      pose = 1;
       desenhar(sequencia[1], fase, 0);
     } else if (piko.clima == FRIO && agora - piko.mudouClima < 3000) {
+      pose = 4;
       desenhar(sequencia[4], (agora - piko.mudouClima) / 3000.f, 0);
     } else {
       oled.clearDisplay();
       float abertura = inativo < SONOLENTO_MS ? 1.f :
           1.f - 0.85f * (inativo - SONOLENTO_MS) / (SONO_MS - SONOLENTO_MS);
-      repousar(inativo, piko.clima == CALOR, abertura);
+      pose = piko.clima == CALOR ? QUENTE : NEUTRO;
+      atual = REPOUSO;
+      if (anterior == SORRISO && afeto < CARINHO_MS + 150) {
+        transicao = agora;
+        misturando = true;
+      }
+      if (misturando && agora - transicao < SORRISO_MS)
+        transicaoSorriso(agora - transicao, false);
+      else repousar(inativo, piko.clima == CALOR, abertura);
     }
+    bool suave = misturando && atual != OUTRA && agora - transicao < SORRISO_MS;
+    piscarEntreRostos(pose, agora, suave || anteriorTexto);
+    anteriorTexto = false;
+    if (atual == OUTRA) misturando = false;
+    anterior = atual;
     if (tela == ROSTO) mostrarTemperatura();
     oled.display();
   }
