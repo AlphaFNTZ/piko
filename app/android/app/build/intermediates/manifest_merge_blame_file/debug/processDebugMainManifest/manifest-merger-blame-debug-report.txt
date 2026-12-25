@@ -1,0 +1,68 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="br.piko.demo"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="23"
+9        android:targetSdkVersion="35" />
+10
+11    <uses-permission
+11-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:2:5-94
+12        android:name="android.permission.BLUETOOTH"
+12-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:2:22-65
+13        android:maxSdkVersion="30" />
+13-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:2:66-92
+14    <uses-permission
+14-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:3:5-100
+15        android:name="android.permission.BLUETOOTH_ADMIN"
+15-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:3:22-71
+16        android:maxSdkVersion="30" />
+16-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:3:72-98
+17    <uses-permission
+17-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:4:5-105
+18        android:name="android.permission.ACCESS_FINE_LOCATION"
+18-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:4:22-76
+19        android:maxSdkVersion="30" />
+19-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:4:77-103
+20    <uses-permission
+20-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:5:5-119
+21        android:name="android.permission.BLUETOOTH_SCAN"
+21-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:5:22-70
+22        android:usesPermissionFlags="neverForLocation" />
+22-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:5:71-117
+23    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+23-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:6:5-75
+23-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:6:22-73
+24
+25    <application
+25-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:5-14:19
+26        android:debuggable="true"
+27        android:extractNativeLibs="false"
+28        android:label="Piko BLE"
+28-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:82-106
+29        android:theme="@android:style/Theme.Material.Light.NoActionBar" >
+29-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:18-81
+30        <activity
+30-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:9-13:20
+31            android:name="br.piko.demo.MainActivity"
+31-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:19-47
+32            android:exported="true"
+32-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:48-71
+33            android:screenOrientation="portrait" >
+33-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:72-108
+34            <intent-filter>
+34-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:9:13-12:29
+35                <action android:name="android.intent.action.MAIN" />
+35-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:10:17-68
+35-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:10:25-66
+36
+37                <category android:name="android.intent.category.LAUNCHER" />
+37-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:11:17-76
+37-->/home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:11:27-74
+38            </intent-filter>
+39        </activity>
+40    </application>
+41
+42</manifest>

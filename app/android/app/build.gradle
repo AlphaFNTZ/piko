@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'br.piko.demo'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'br.piko.demo'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+}

@@ -1,3 +1,5 @@
+#include <BLEDevice.h>
+#include <BLE2902.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -136,8 +138,87 @@ void desenhar(const Expressao &rosto, float fase) {
   oled.display();
 }
 
+constexpr int PINO_BOTAO = 27;
+constexpr uint32_t DEBOUNCE_MS = 30;
+constexpr uint32_t CICLO_MS = 3000;
+
+constexpr int PINO_TOQUE = 32;
+constexpr int SENSIBILIDADE_PERCENTUAL = 70;
+constexpr uint32_t CARINHO_MS = 2000;
+int limiarToque;
+int limiarSoltar;
+
+BLEServer *servidor;
+BLECharacteristic *agenda;
+BLE2902 *assinatura;
+QueueHandle_t respostas;
+struct Evento {
+  char texto[21];
+};
+
+class Receber : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    auto valor = c->getValue();
+    if (valor.length() == 0 || valor.length() > 20) return;
+    Evento evento = {};
+    memcpy(evento.texto, valor.c_str(), valor.length());
+    xQueueOverwrite(respostas, &evento);
+  }
+};
+
+void iniciarBluetooth() {
+  respostas = xQueueCreate(1, sizeof(Evento));
+  BLEDevice::init("Piko");
+  servidor = BLEDevice::createServer();
+  BLEService *servico = servidor->createService("fabe0001-8432-4210-9100-abcdef012345");
+  agenda = servico->createCharacteristic("fabe0002-8432-4210-9100-abcdef012345",
+      BLECharacteristic::PROPERTY_NOTIFY | BLECharacteristic::PROPERTY_WRITE);
+  assinatura = new BLE2902();
+  agenda->addDescriptor(assinatura);
+  agenda->setCallbacks(new Receber());
+  servico->start();
+  BLEAdvertising *anuncio = BLEDevice::getAdvertising();
+  anuncio->addServiceUUID(servico->getUUID());
+  anuncio->setScanResponse(true);
+  Serial.printf("Piko BLE | MAC %s | servico %s\n",
+      BLEDevice::getAddress().toString().c_str(), servico->getUUID().toString().c_str());
+  anuncio->start();
+  mostrarTexto("BLE: busca no celular", false);
+  delay(1500);
+}
+
+enum Tela { ROSTO, ESPERA, AVISO, EVENTO };
+
+void mostrarTexto(const char *texto, bool evento) {
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(1);
+  oled.setCursor(0, 4);
+  oled.println(evento ? "Proximo compromisso" : "Piko");
+  oled.setCursor(0, 22);
+  if (evento) {
+    oled.setTextSize(2);
+    oled.write((const uint8_t *)texto, 5);
+    oled.setTextSize(1);
+    oled.setCursor(0, 48);
+    texto += 6;
+  }
+  oled.print(texto);
+  oled.display();
+}
+
 void setup() {
+  pinMode(PINO_BOTAO, INPUT_PULLUP);
   Serial.begin(115200);
+  Serial.println("Calibrando: deixe o sensor livre.");
+  uint32_t soma = 0;
+  for (int i = 0; i < 50; i++) {
+    soma += touchRead(PINO_TOQUE);
+    delay(20);
+  }
+  int repouso = soma / 50;
+  limiarToque = repouso * SENSIBILIDADE_PERCENTUAL / 100;
+  limiarSoltar = (repouso + limiarToque) / 2;
   Wire.begin(21, 22);
   delay(250);
   for (uint8_t endereco : {0x3C, 0x3D}) {
@@ -145,6 +226,7 @@ void setup() {
     if (Wire.endTransmission() == 0 &&
         oled.begin(SSD1306_SWITCHCAPVCC, endereco, false, false)) {
       Serial.printf("OLED em 0x%02X\n", endereco);
+      iniciarBluetooth();
       return;
     }
   }
@@ -155,14 +237,105 @@ void setup() {
 }
 
 void loop() {
-  for (const auto &rosto : sequencia) {
-    Serial.println(rosto.nome);
-    uint32_t inicio = millis();
-    while (millis() - inicio < 3000) {
-      uint32_t quadro = millis();
-      desenhar(rosto, (quadro - inicio) / 3000.0f);
-      uint32_t gasto = millis() - quadro;
-      if (gasto < 40) delay(40 - gasto);
+  static size_t indice = 0;
+  static int leituraAnterior = HIGH;
+  static int estadoEstavel = HIGH;
+  static uint32_t ultimaMudanca = 0;
+  static uint32_t inicio = millis();
+  static uint32_t quadro = inicio - 40;
+
+  uint32_t agora = millis();
+  static Tela tela = ROSTO;
+  static Evento resposta = {};
+  static bool conectadoAntes = false;
+  bool conectado = servidor->getConnectedCount() > 0;
+  if (conectado != conectadoAntes) {
+    Serial.println(conectado ? "BLE conectado" : "BLE desconectado, retomando anuncio");
+  }
+  if (conectadoAntes && !conectado) {
+    assinatura->setNotifications(false);
+    BLEDevice::startAdvertising();
+  }
+  conectadoAntes = conectado;
+  static bool carinho = false;
+  static bool tocado = false;
+  static uint32_t ultimaAmostra = agora - 20;
+  static uint32_t ultimoLog = 0;
+  if (agora - ultimaAmostra >= 20) {
+    ultimaAmostra = agora;
+    int valor = touchRead(PINO_TOQUE);
+    if (valor >= limiarSoltar) tocado = false;
+    bool novoToque = !tocado && valor < limiarToque;
+    if (novoToque) tocado = true;
+    if (novoToque && tela == ROSTO) {
+      carinho = true;
+      inicio = agora;
+    }
+    if (agora - ultimoLog >= 200) {
+      ultimoLog = agora;
+      Serial.printf("Toque=%d ativar<%d soltar>=%d\n", valor, limiarToque, limiarSoltar);
     }
   }
+  if (carinho && agora - inicio >= CARINHO_MS) {
+    carinho = false;
+    inicio = agora;
+  }
+
+  static uint32_t pressionadoEm = 0;
+  static bool longo = false;
+  int leitura = digitalRead(PINO_BOTAO);
+  if (leitura != leituraAnterior) {
+    leituraAnterior = leitura;
+    ultimaMudanca = agora;
+  }
+  if (leitura != estadoEstavel && agora - ultimaMudanca >= DEBOUNCE_MS) {
+    estadoEstavel = leitura;
+    if (estadoEstavel == LOW) {
+      pressionadoEm = agora;
+      longo = false;
+    } else if (!longo) {
+      carinho = false;
+      tela = ROSTO;
+      indice = (indice + 1) % (sizeof(sequencia) / sizeof(sequencia[0]));
+      inicio = agora;
+      Serial.println(sequencia[indice].nome);
+    }
+  }
+  if (estadoEstavel == LOW && !longo && agora - pressionadoEm >= 1000) {
+    longo = true;
+    carinho = false;
+    inicio = agora;
+    if (conectado && assinatura->getNotifications()) {
+      xQueueReset(respostas);
+      tela = ESPERA;
+      agenda->setValue("NEXT");
+      agenda->notify();
+    } else {
+      tela = AVISO;
+      mostrarTexto("Conecte o celular", false);
+    }
+  }
+
+  if (tela == ESPERA) {
+    if (xQueueReceive(respostas, &resposta, 0) && strlen(resposta.texto) > 6 &&
+        resposta.texto[2] == ':' && resposta.texto[5] == ' ') {
+      tela = EVENTO;
+      mostrarTexto(resposta.texto, true);
+      inicio = agora;
+    } else if (!conectado || agora - inicio >= 5000) {
+      tela = AVISO;
+      mostrarTexto(conectado ? "Sem resposta" : "Desconectado", false);
+      inicio = agora;
+    }
+  }
+  if ((tela == EVENTO || tela == AVISO) && agora - inicio >= 5000) {
+    tela = ROSTO;
+    inicio = agora;
+  }
+  if ((tela == ROSTO || tela == ESPERA) && agora - quadro >= 40) {
+    quadro = agora;
+    float fase = ((agora - inicio) % CICLO_MS) / float(CICLO_MS);
+    desenhar(sequencia[tela == ESPERA ? 3 : (carinho ? 0 : indice)], fase);
+  }
+  delay(1);
 }
