@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-15:12
-INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-15:12
-INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-15:12
-INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-15:12
+ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-16:12
+INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-16:12
+INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-16:12
+INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:1:1-16:12
 	package
 		INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml
 	android:versionName
@@ -40,33 +40,37 @@ uses-permission#android.permission.BLUETOOTH_CONNECT
 ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:6:5-75
 	android:name
 		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:6:22-73
+uses-permission#android.permission.READ_CALENDAR
+ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:5-71
+	android:name
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:22-69
 application
-ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:5-14:19
-INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:5-14:19
+ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:5-15:19
+INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:5-15:19
 	android:extractNativeLibs
 		INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml
 	android:label
-		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:82-106
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:82-106
 	android:theme
-		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:7:18-81
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:18-81
 activity#br.piko.demo.MainActivity
-ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:9-13:20
+ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:9:9-14:20
 	android:screenOrientation
-		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:72-108
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:9:72-108
 	android:exported
-		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:48-71
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:9:48-71
 	android:name
-		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:8:19-47
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:9:19-47
 intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
-ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:9:13-12:29
+ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:10:13-13:29
 action#android.intent.action.MAIN
-ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:10:17-68
+ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:11:17-68
 	android:name
-		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:10:25-66
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:11:25-66
 category#android.intent.category.LAUNCHER
-ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:11:17-76
+ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:12:17-76
 	android:name
-		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:11:27-74
+		ADDED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml:12:27-74
 uses-sdk
 INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from /home/juliano/Documentos/projetos/piko/app/android/app/src/main/AndroidManifest.xml

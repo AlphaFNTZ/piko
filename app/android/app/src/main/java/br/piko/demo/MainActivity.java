@@ -1,6 +1,15 @@
 package br.piko.demo;
 
 import android.app.Activity;
+import android.content.ContentUris;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.CalendarContract.Instances;
+import java.text.Normalizer;
+import java.util.Calendar;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.bluetooth.*;
 import android.bluetooth.le.*;
 import android.content.pm.PackageManager;
@@ -14,10 +23,10 @@ public class MainActivity extends Activity {
     private static final UUID SERVICE = UUID.fromString("fabe0001-8432-4210-9100-abcdef012345");
     private static final UUID AGENDA = UUID.fromString("fabe0002-8432-4210-9100-abcdef012345");
     private static final UUID CCC = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
-    private static final String EVENT = "14:30 Reuniao equipe";
+    private final ExecutorService consultas = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private BluetoothLeScanner scanner;
-    private BluetoothGatt connection;
+    private volatile BluetoothGatt connection;
     private TextView status;
     private int anuncios;
 
@@ -39,7 +48,7 @@ public class MainActivity extends Activity {
         status.setTextSize(20);
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, 0, 0, margem);
-        status.setText("Piko BLE — " + EVENT);
+        status.setText("Piko BLE — Próximo compromisso da agenda");
         Button connect = new Button(this);
         connect.setText("Conectar ao Piko");
         connect.setOnClickListener(v -> start());
@@ -50,8 +59,8 @@ public class MainActivity extends Activity {
 
     private void start() {
         String[] permissions = Build.VERSION.SDK_INT >= 31
-            ? new String[]{"android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"}
-            : new String[]{"android.permission.ACCESS_FINE_LOCATION"};
+            ? new String[]{"android.permission.READ_CALENDAR", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"}
+            : new String[]{"android.permission.READ_CALENDAR", "android.permission.ACCESS_FINE_LOCATION"};
         for (String permission : permissions) {
             if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(permissions, 1);
@@ -127,6 +136,60 @@ public class MainActivity extends Activity {
         }
     };
 
+    private byte[] mensagem(String aviso) {
+        return ("--:-- " + aviso).getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private byte[] proximoEvento(boolean incluirData) {
+        long agora = System.currentTimeMillis();
+        Uri.Builder uri = Instances.CONTENT_URI.buildUpon();
+        ContentUris.appendId(uri, agora);
+        ContentUris.appendId(uri, agora + 365L * 86400000L);
+        String filtro = Instances.VISIBLE + "=1 AND " + Instances.ALL_DAY + "=0 AND "
+            + Instances.BEGIN + ">? AND " + Instances.STATUS + " IS NOT " + Instances.STATUS_CANCELED + " AND "
+            + Instances.SELF_ATTENDEE_STATUS + " IS NOT " + android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED;
+        try (Cursor eventos = getContentResolver().query(uri.build(),
+                new String[]{Instances.BEGIN, Instances.TITLE}, filtro,
+                new String[]{Long.toString(agora)}, Instances.BEGIN + " ASC")) {
+            if (eventos == null) return mensagem("Erro na agenda");
+            if (!eventos.moveToFirst()) return mensagem("Sem eventos");
+            Calendar data = Calendar.getInstance();
+            data.setTimeInMillis(eventos.getLong(0));
+            Calendar dia = Calendar.getInstance(data.getTimeZone());
+            dia.setTimeInMillis(agora);
+            int distancia = 0;
+            while (distancia < 2 && (dia.get(Calendar.YEAR) != data.get(Calendar.YEAR)
+                    || dia.get(Calendar.DAY_OF_YEAR) != data.get(Calendar.DAY_OF_YEAR))) {
+                dia.add(Calendar.DATE, 1);
+                distancia++;
+            }
+            String titulo = eventos.isNull(1) ? "" : eventos.getString(1);
+            // O OLED usa uma fonte ASCII e o pacote BLE tem 20 bytes.
+            titulo = Normalizer.normalize(titulo, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").replaceAll("[^ -~]+", " ")
+                .replaceAll(" +", " ").trim();
+            if (titulo.isEmpty()) titulo = "Sem titulo";
+            if (!incluirData) {
+                String hora = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(data.getTime());
+                return (hora + " " + titulo.substring(0, Math.min(14, titulo.length()))).getBytes(StandardCharsets.US_ASCII);
+            }
+            // Marcador, distância (0 hoje, 1 amanhã, 2 demais), dia, mês, hora, minuto.
+            byte[] pacote = new byte[6 + Math.min(14, titulo.length())];
+            pacote[0] = 1;
+            pacote[1] = (byte) distancia;
+            pacote[2] = (byte) data.get(Calendar.DAY_OF_MONTH);
+            pacote[3] = (byte) (data.get(Calendar.MONTH) + 1);
+            pacote[4] = (byte) data.get(Calendar.HOUR_OF_DAY);
+            pacote[5] = (byte) data.get(Calendar.MINUTE);
+            System.arraycopy(titulo.getBytes(StandardCharsets.US_ASCII), 0, pacote, 6, pacote.length - 6);
+            return pacote;
+        } catch (SecurityException e) {
+            return mensagem("Sem permissao");
+        } catch (RuntimeException e) {
+            return mensagem("Erro na agenda");
+        }
+    }
+
     private final BluetoothGattCallback callback = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
             handler.post(() -> {
@@ -164,23 +227,35 @@ public class MainActivity extends Activity {
         }
 
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
-            if (!AGENDA.equals(c.getUuid()) || !"NEXT".equals(c.getStringValue(0))) return;
-            handler.post(() -> {
-                if (g != connection) return;
-                c.setValue(EVENT.getBytes(StandardCharsets.US_ASCII));
-                if (!g.writeCharacteristic(c)) status.setText("Falha ao enviar o evento.");
+            String pedidoAgenda = c.getStringValue(0);
+            boolean incluirData = "NEXT2".equals(pedidoAgenda);
+            if (!AGENDA.equals(c.getUuid()) || (!incluirData && !"NEXT".equals(pedidoAgenda))) return;
+            if (g != connection) return;
+            long pedido = SystemClock.elapsedRealtime();
+            consultas.execute(() -> {
+                byte[] evento = proximoEvento(incluirData);
+                handler.post(() -> {
+                    if (g != connection) return;
+                    if (SystemClock.elapsedRealtime() - pedido >= 5000) {
+                        status.setText("Consulta demorada. Tente novamente.");
+                        return;
+                    }
+                    c.setValue(evento);
+                    if (!g.writeCharacteristic(c)) status.setText("Falha ao enviar o evento.");
+                });
             });
         }
 
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
             handler.post(() -> {
-                if (g == connection) status.setText(result == 0 ? "Enviado: " + EVENT : "Erro BLE: " + result);
+                if (g == connection) status.setText(result == 0 ? "Resposta enviada ao Piko." : "Erro BLE: " + result);
             });
         }
     };
 
     @Override protected void onDestroy() {
         close();
+        consultas.shutdownNow();
         super.onDestroy();
     }
 }

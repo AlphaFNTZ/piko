@@ -6,6 +6,7 @@
 #include "rostos.h"
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
+#include "personalidade.h"
 
 struct Movimento {
   float x = 0, y = 0, escalaX = 1, escalaY = 1;
@@ -112,11 +113,12 @@ float bezier(float a, float b, float c, float d, float t) {
 }
 
 // Inverta os pixels à esquerda de cada cruzamento para preencher os contornos.
-void desenhar(const Expressao &rosto, float fase) {
+void desenhar(const Expressao &rosto, float fase, float salto) {
   oled.clearDisplay();
   for (size_t i = 0; i < rosto.quantidade; i++) {
     const Curva &c = rosto.curvas[i];
     Movimento m = rosto.movimento(i, fase);
+    m.y -= salto;
     float dx = m.x + m.centroX * (1 - m.escalaX);
     float dy = m.y + m.centroY * (1 - m.escalaY);
     float x = dx + c.x0 * m.escalaX / 16.0f;
@@ -135,7 +137,6 @@ void desenhar(const Expressao &rosto, float fase) {
       y = ny;
     }
   }
-  oled.display();
 }
 
 constexpr int PINO_BOTAO = 27;
@@ -154,6 +155,7 @@ BLE2902 *assinatura;
 QueueHandle_t respostas;
 struct Evento {
   char texto[21];
+  char data[22];
 };
 
 class Receber : public BLECharacteristicCallbacks {
@@ -161,10 +163,24 @@ class Receber : public BLECharacteristicCallbacks {
     auto valor = c->getValue();
     if (valor.length() == 0 || valor.length() > 20) return;
     Evento evento = {};
-    memcpy(evento.texto, valor.c_str(), valor.length());
+    // Pacote de agenda com data ou mensagem ASCII do protocolo anterior.
+    if (valor[0] == 1) {
+      if (valor.length() <= 6) return;
+      const uint8_t *dados = (const uint8_t *)valor.c_str();
+      if (dados[1] > 2 || dados[2] < 1 || dados[2] > 31 ||
+          dados[3] < 1 || dados[3] > 12 || dados[4] > 23 || dados[5] > 59) return;
+      const char *dia = dados[1] == 0 ? "Hoje" : (dados[1] == 1 ? "Amanha" : "Proximo");
+      snprintf(evento.data, sizeof(evento.data), "%s - %02u/%02u", dia, dados[2], dados[3]);
+      snprintf(evento.texto, sizeof(evento.texto), "%02u:%02u ", dados[4], dados[5]);
+      memcpy(evento.texto + 6, dados + 6, valor.length() - 6);
+    } else {
+      memcpy(evento.texto, valor.c_str(), valor.length());
+    }
     xQueueOverwrite(respostas, &evento);
   }
 };
+
+void mostrarTexto(const char *texto, bool evento, const char *data);
 
 void iniciarBluetooth() {
   respostas = xQueueCreate(1, sizeof(Evento));
@@ -183,18 +199,18 @@ void iniciarBluetooth() {
   Serial.printf("Piko BLE | MAC %s | servico %s\n",
       BLEDevice::getAddress().toString().c_str(), servico->getUUID().toString().c_str());
   anuncio->start();
-  mostrarTexto("BLE: busca no celular", false);
+  mostrarTexto("BLE: busca no celular", false, nullptr);
   delay(1500);
 }
 
 enum Tela { ROSTO, ESPERA, AVISO, EVENTO };
 
-void mostrarTexto(const char *texto, bool evento) {
+void mostrarTexto(const char *texto, bool evento, const char *data) {
   oled.clearDisplay();
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(1);
   oled.setCursor(0, 4);
-  oled.println(evento ? "Proximo compromisso" : "Piko");
+  oled.println(data && data[0] ? data : (evento ? "Proximo compromisso" : "Piko"));
   oled.setCursor(0, 22);
   if (evento) {
     oled.setTextSize(2);
@@ -208,6 +224,11 @@ void mostrarTexto(const char *texto, bool evento) {
 }
 
 void setup() {
+  analogSetPinAttenuation(PINO_NTC, ADC_11db);
+  if (SOM_ATIVO) {
+    pinMode(PINO_BUZZER, OUTPUT);
+    digitalWrite(PINO_BUZZER, LOW);
+  }
   pinMode(PINO_BOTAO, INPUT_PULLUP);
   Serial.begin(115200);
   Serial.println("Calibrando: deixe o sensor livre.");
@@ -237,7 +258,7 @@ void setup() {
 }
 
 void loop() {
-  static size_t indice = 0;
+
   static int leituraAnterior = HIGH;
   static int estadoEstavel = HIGH;
   static uint32_t ultimaMudanca = 0;
@@ -253,11 +274,14 @@ void loop() {
     Serial.println(conectado ? "BLE conectado" : "BLE desconectado, retomando anuncio");
   }
   if (conectadoAntes && !conectado) {
+    piko.alerta = true;
+    piko.desconectou = agora;
+    if (tela == ESPERA) tela = ROSTO;
     assinatura->setNotifications(false);
     BLEDevice::startAdvertising();
   }
   conectadoAntes = conectado;
-  static bool carinho = false;
+  medirTemperatura(agora);
   static bool tocado = false;
   static uint32_t ultimaAmostra = agora - 20;
   static uint32_t ultimoLog = 0;
@@ -268,18 +292,14 @@ void loop() {
     bool novoToque = !tocado && valor < limiarToque;
     if (novoToque) tocado = true;
     if (novoToque && tela == ROSTO) {
-      carinho = true;
-      inicio = agora;
+      fazerCarinho(agora);
     }
     if (agora - ultimoLog >= 200) {
       ultimoLog = agora;
       Serial.printf("Toque=%d ativar<%d soltar>=%d\n", valor, limiarToque, limiarSoltar);
     }
   }
-  if (carinho && agora - inicio >= CARINHO_MS) {
-    carinho = false;
-    inicio = agora;
-  }
+  atualizarReacoes(agora);
 
   static uint32_t pressionadoEm = 0;
   static bool longo = false;
@@ -294,25 +314,29 @@ void loop() {
       pressionadoEm = agora;
       longo = false;
     } else if (!longo) {
-      carinho = false;
+      piko.manual = true;
+      piko.atividade = agora;
+      piko.alerta = false;
+      piko.recebeuCarinho = false;
+      piko.animado = false;
       tela = ROSTO;
-      indice = (indice + 1) % (sizeof(sequencia) / sizeof(sequencia[0]));
+      piko.indice = (piko.indice + 1) % (sizeof(sequencia) / sizeof(sequencia[0]));
       inicio = agora;
-      Serial.println(sequencia[indice].nome);
+      Serial.println(sequencia[piko.indice].nome);
     }
   }
   if (estadoEstavel == LOW && !longo && agora - pressionadoEm >= 1000) {
     longo = true;
-    carinho = false;
+    piko.animado = false;
     inicio = agora;
     if (conectado && assinatura->getNotifications()) {
       xQueueReset(respostas);
       tela = ESPERA;
-      agenda->setValue("NEXT");
+      agenda->setValue("NEXT2");
       agenda->notify();
     } else {
       tela = AVISO;
-      mostrarTexto("Conecte o celular", false);
+      mostrarTexto("Conecte o celular", false, nullptr);
     }
   }
 
@@ -320,11 +344,11 @@ void loop() {
     if (xQueueReceive(respostas, &resposta, 0) && strlen(resposta.texto) > 6 &&
         resposta.texto[2] == ':' && resposta.texto[5] == ' ') {
       tela = EVENTO;
-      mostrarTexto(resposta.texto, true);
+      mostrarTexto(resposta.texto, true, resposta.data);
       inicio = agora;
     } else if (!conectado || agora - inicio >= 5000) {
       tela = AVISO;
-      mostrarTexto(conectado ? "Sem resposta" : "Desconectado", false);
+      mostrarTexto(conectado ? "Sem resposta" : "Desconectado", false, nullptr);
       inicio = agora;
     }
   }
@@ -335,7 +359,36 @@ void loop() {
   if ((tela == ROSTO || tela == ESPERA) && agora - quadro >= 40) {
     quadro = agora;
     float fase = ((agora - inicio) % CICLO_MS) / float(CICLO_MS);
-    desenhar(sequencia[tela == ESPERA ? 3 : (carinho ? 0 : indice)], fase);
+    uint32_t inativo = agora - piko.atividade;
+    uint32_t afeto = agora - piko.ultimoCarinho;
+    if (tela == ESPERA) {
+      desenhar(sequencia[3], ((agora - inicio) % 1000) / 1000.f, 0);
+    } else if (piko.alerta) {
+      desenhar(sequencia[4], fase, 0);
+    } else if (piko.recebeuCarinho && afeto < CARINHO_MS) {
+      if (piko.acordando && afeto < 800) {
+        oled.clearDisplay();
+        repousar(0, false, afeto / 800.f);
+      } else if (piko.animado) {
+        float salto = 8 * sinf(PI * min(1.f, afeto / 500.f));
+        desenhar(sequencia[5], afeto / float(CARINHO_MS), salto);
+      } else {
+        desenhar(sequencia[0], (afeto - (piko.acordando ? 800 : 0)) / 1600.f, 0);
+      }
+    } else if (piko.manual && inativo < 10000) {
+      desenhar(sequencia[piko.indice], fase, 0);
+    } else if (inativo >= SONO_MS) {
+      desenhar(sequencia[1], fase, 0);
+    } else if (piko.clima == FRIO && agora - piko.mudouClima < 3000) {
+      desenhar(sequencia[4], (agora - piko.mudouClima) / 3000.f, 0);
+    } else {
+      oled.clearDisplay();
+      float abertura = inativo < SONOLENTO_MS ? 1.f :
+          1.f - 0.85f * (inativo - SONOLENTO_MS) / (SONO_MS - SONOLENTO_MS);
+      repousar(inativo, piko.clima == CALOR, abertura);
+    }
+    if (tela == ROSTO) mostrarTemperatura();
+    oled.display();
   }
   delay(1);
 }
